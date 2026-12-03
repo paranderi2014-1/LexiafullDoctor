@@ -120,6 +120,7 @@ import com.example.ui.theme.SidebarText
 import com.example.ui.viewmodel.LexIaViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.util.ConnectivityObserver
+import com.example.util.NotificationHelper
 import kotlinx.coroutines.launch
 
 enum class MainTab(val label: String, val icon: ImageVector) {
@@ -277,6 +278,32 @@ fun LexIaMainShell(
 
     val profile = (userProfileState as? UiState.Success)?.data
     val unreadAlerts = ((alertsState as? UiState.Success)?.data ?: emptyList()).count { !it.leida }
+
+    // Tiempo real: avisa apenas llega una alerta nueva desde Firestore (otro dispositivo o servidor).
+    val alertsEnabled = profile?.alertsEnabled ?: true
+    val seenAlertIds = remember(currentUserId) { mutableSetOf<String>() }
+    var alertsPrimed by remember(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(alertsState, alertsEnabled) {
+        val loaded = (alertsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        if (!alertsPrimed) {
+            loaded.forEach { seenAlertIds.add(it.id) }
+            alertsPrimed = true
+            return@LaunchedEffect
+        }
+        val newAlerts = loaded.filter { alert ->
+            alert.id.isNotBlank() && seenAlertIds.add(alert.id) && !alert.leida
+        }
+        if (alertsEnabled && newAlerts.isNotEmpty()) {
+            newAlerts.take(3).forEach { alert ->
+                NotificationHelper.showLegalNotification(
+                    context = context,
+                    title = alert.titulo,
+                    body = alert.resumen
+                )
+            }
+        }
+    }
+
     val breadcrumbSection = when (activeTab) {
         MainTab.PANEL -> when (panelSubView) {
             0 -> "Principal"

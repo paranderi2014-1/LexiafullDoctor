@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.annotation.SuppressLint
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -222,6 +223,8 @@ class LexIaViewModel(
         }
     }
 
+    // La pantalla de Chat solicita y verifica RECORD_AUDIO antes de invocar esta función.
+    @SuppressLint("MissingPermission")
     fun startLiveVoice() {
         if (_liveVoiceActive.value) return
         liveJob?.cancel()
@@ -486,7 +489,11 @@ class LexIaViewModel(
 
     fun toggleAlertRead(alertId: String, leida: Boolean) {
         viewModelScope.launch {
-            legalRepository.markAlertRead(currentUserId, alertId, leida)
+            val res = legalRepository.markAlertRead(currentUserId, alertId, leida)
+            if (res.isFailure) {
+                _feedbackMessage.value =
+                    res.exceptionOrNull()?.localizedMessage ?: "No se pudo actualizar la alerta."
+            }
         }
     }
 
