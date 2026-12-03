@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,6 +45,8 @@ object NotificationHelper {
         }
     }
 
+    // Se valida POST_NOTIFICATIONS con hasNotificationPermission antes de publicar.
+    @SuppressLint("MissingPermission")
     fun showLegalNotification(context: Context, title: String, body: String): Boolean {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return false

@@ -25,11 +25,13 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 
 class LegalRepository(
@@ -49,6 +51,30 @@ class LegalRepository(
             check(uid == expectedUid) { "La sesión activa cambió; operación cancelada." }
         }
         return uid
+    }
+
+    /**
+     * Un listener en tiempo real no debe morir por un corte de red: se reintenta con
+     * espera exponencial (máx. 15 s) ante errores transitorios de Firestore. Los errores
+     * definitivos (permisos, datos inválidos) se propagan de inmediato.
+     */
+    private fun <T> Flow<T>.retryTransientFirestoreErrors(): Flow<T> = retryWhen { cause, attempt ->
+        val firestoreError = generateSequence(cause) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        val retryable = when (firestoreError?.code) {
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+            FirebaseFirestoreException.Code.ABORTED,
+            FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+            FirebaseFirestoreException.Code.INTERNAL,
+            FirebaseFirestoreException.Code.UNKNOWN -> true
+            null -> cause is java.io.IOException
+            else -> false
+        }
+        if (!retryable) return@retryWhen false
+        delay((1_000L shl attempt.coerceAtMost(4L).toInt()).coerceAtMost(15_000L))
+        true
     }
 
     private fun <T> Flow<T>.guardFirestoreErrors(
@@ -80,6 +106,7 @@ class LegalRepository(
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
                 }
+                .retryTransientFirestoreErrors()
                 .guardFirestoreErrors(uid, OperationType.GET, path)
         )
     }
@@ -97,6 +124,7 @@ class LegalRepository(
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
                 }
+                .retryTransientFirestoreErrors()
                 .guardFirestoreErrors(uid, OperationType.LIST, path)
         )
     }
@@ -114,6 +142,7 @@ class LegalRepository(
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
                 }
+                .retryTransientFirestoreErrors()
                 .guardFirestoreErrors(uid, OperationType.LIST, path)
         )
     }
@@ -131,6 +160,7 @@ class LegalRepository(
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
                 }
+                .retryTransientFirestoreErrors()
                 .guardFirestoreErrors(uid, OperationType.LIST, path)
         )
     }
@@ -148,6 +178,7 @@ class LegalRepository(
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
                 }
+                .retryTransientFirestoreErrors()
                 .guardFirestoreErrors(uid, OperationType.LIST, path)
         )
     }

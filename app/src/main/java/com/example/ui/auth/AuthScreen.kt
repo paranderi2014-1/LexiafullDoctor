@@ -86,6 +86,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * El recurso `default_web_client_id` lo genera el plugin de Google Services a partir de
+ * google-services.json. Se resuelve por nombre para que el proyecto compile y muestre un
+ * error claro cuando esa configuración todavía no está en el repositorio.
+ */
+private fun resolveGoogleWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (resId == 0) return null
+    return context.getString(resId).takeIf { it.isNotBlank() }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -97,9 +112,8 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveGoogleWebClientId(context)
+    if (clientId == null) {
         onUnauthenticated()
         return
     }
@@ -138,9 +152,8 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveGoogleWebClientId(context)
+    if (clientId == null) {
         onAuthError("Configuración de Google Sign-In ausente (default_web_client_id).")
         return
     }

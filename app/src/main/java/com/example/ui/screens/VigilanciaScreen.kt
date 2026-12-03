@@ -674,12 +674,12 @@ fun VigilanciaScreen(
                             "https://www.csj.gov.py/portal",
                             categoria
                         )
+                        // El aviso se emite desde el observador en tiempo real de alertas
+                        // (LexIaMainShell), así no se duplica y también llega desde otros dispositivos.
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             !NotificationHelper.hasNotificationPermission(context)
                         ) {
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            NotificationHelper.showLegalNotification(context, titulo, resumen)
                         }
                         showAddAlertDialog = false
                     },
