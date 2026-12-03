@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -61,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,6 +74,7 @@ import com.example.data.model.LexModuleInfo
 import com.example.data.model.LexParaguayCatalog
 import com.example.data.model.SavedCalculation
 import com.example.ui.components.GoldPrimaryButton
+import com.example.ui.components.openExternalSafely
 import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldPrimary
@@ -90,22 +91,30 @@ import com.example.util.ExportHelper
 @Composable
 fun ModulesAndCalcScreen(
     initialSubTab: Int,
+    initialCalcMode: Int = 0,
     calculationsState: UiState<List<SavedCalculation>>,
     casesState: UiState<List<LegalCase>>,
     alertsState: UiState<List<LegalAlert>>,
     onCalculateHonorarios: (Long, HonorariosInstancia, HonorariosModalidad) -> HonorariosResult,
     onCalculateLaboral: (Long, Int, Int, Boolean, Int) -> LaboralResult,
     onSaveCalculation: (CalculationType, String, Long, Long, Long, String, String) -> Unit,
+    onDeleteCalculation: (String) -> Unit,
     onSendToLexia: (String) -> Unit,
     onGoToVigilancia: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var activeSubTab by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    var calcMode by rememberSaveable(initialCalcMode) { mutableIntStateOf(initialCalcMode) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var modulePage by rememberSaveable { mutableIntStateOf(0) }
     var selectedModule by remember { mutableStateOf<LexModuleInfo?>(null) }
 
-    val uriHandler = LocalUriHandler.current
+    val openUrlSafely: (String) -> Unit = { url ->
+        if (!openExternalSafely(context, url)) {
+            onShowMessage("No se encontró un navegador para abrir $url")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -297,12 +306,16 @@ fun ModulesAndCalcScreen(
         } else {
             Box(modifier = Modifier.weight(1f)) {
                 CalculatorsPane(
+                    calcMode = calcMode,
+                    onChangeCalcMode = { calcMode = it },
                     calculationsState = calculationsState,
                     casesState = casesState,
                     alertsState = alertsState,
                     onCalculateHonorarios = onCalculateHonorarios,
                     onCalculateLaboral = onCalculateLaboral,
                     onSaveCalculation = onSaveCalculation,
+                    onDeleteCalculation = onDeleteCalculation,
+                    onOpenUrl = openUrlSafely,
                     onShowMessage = onShowMessage
                 )
             }
@@ -370,11 +383,28 @@ fun ModulesAndCalcScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = anonymizedPreview,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = anonymizedPreview,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val cleanPrompt = "Analiza jurídicamente el siguiente texto previamente anonimizado:\n$anonymizedPreview"
+                                        selectedModule = null
+                                        onSendToLexia(cleanPrompt)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Enviar anonimizado a Chat Lexia")
+                                }
+                            }
                         }
                     }
                 }
@@ -389,7 +419,14 @@ fun ModulesAndCalcScreen(
                         onClick = {
                             selectedModule = null
                             when (mod.number) {
-                                "MÓDULO 01" -> activeSubTab = 1
+                                "MÓDULO 01" -> {
+                                    calcMode = 0
+                                    activeSubTab = 1
+                                }
+                                "MÓDULO 07" -> {
+                                    calcMode = 1
+                                    activeSubTab = 1
+                                }
                                 "MÓDULO 03", "MÓDULO 09" -> onGoToVigilancia()
                                 else -> onSendToLexia(mod.aiPromptTemplate)
                             }
@@ -397,12 +434,26 @@ fun ModulesAndCalcScreen(
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(
-                        onClick = { uriHandler.openUri(mod.officialUrl) },
+                        onClick = { openUrlSafely(mod.officialUrl) },
                         shape = RoundedCornerShape(11.dp)
                     ) {
                         Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Fuente")
+                    }
+                }
+                if (mod.number in setOf("MÓDULO 01", "MÓDULO 03", "MÓDULO 07", "MÓDULO 09")) {
+                    OutlinedButton(
+                        onClick = {
+                            selectedModule = null
+                            onSendToLexia(mod.aiPromptTemplate)
+                        },
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Consultar también en Chat Lexia")
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
@@ -491,18 +542,20 @@ private fun ModuleGridCard(
 
 @Composable
 private fun CalculatorsPane(
+    calcMode: Int,
+    onChangeCalcMode: (Int) -> Unit,
     calculationsState: UiState<List<SavedCalculation>>,
     casesState: UiState<List<LegalCase>>,
     alertsState: UiState<List<LegalAlert>>,
     onCalculateHonorarios: (Long, HonorariosInstancia, HonorariosModalidad) -> HonorariosResult,
     onCalculateLaboral: (Long, Int, Int, Boolean, Int) -> LaboralResult,
     onSaveCalculation: (CalculationType, String, Long, Long, Long, String, String) -> Unit,
+    onDeleteCalculation: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
-    var calcMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Honorarios, 1 = Laboral, 2 = Historial
     var montoText by rememberSaveable { mutableStateOf("50000000") }
     var instancia by rememberSaveable { mutableStateOf(HonorariosInstancia.PRIMERA) }
     var modalidad by rememberSaveable { mutableStateOf(HonorariosModalidad.PORCENTAJE) }
@@ -530,7 +583,7 @@ private fun CalculatorsPane(
         ) {
             FilterChip(
                 selected = calcMode == 0,
-                onClick = { calcMode = 0 },
+                onClick = { onChangeCalcMode(0) },
                 label = { Text("Honorarios Ley 1376/88") },
                 leadingIcon = { Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(15.dp)) },
                 colors = FilterChipDefaults.filterChipColors(
@@ -540,7 +593,7 @@ private fun CalculatorsPane(
             )
             FilterChip(
                 selected = calcMode == 1,
-                onClick = { calcMode = 1 },
+                onClick = { onChangeCalcMode(1) },
                 label = { Text("Liquidación Ley 213/93") },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = GoldPrimary,
@@ -549,7 +602,7 @@ private fun CalculatorsPane(
             )
             FilterChip(
                 selected = calcMode == 2,
-                onClick = { calcMode = 2 },
+                onClick = { onChangeCalcMode(2) },
                 label = { Text("Historial (${savedList.size})") },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = GoldPrimary,
@@ -704,7 +757,7 @@ private fun CalculatorsPane(
                                         .weight(1f)
                                         .testTag("save_honorarios_button")
                                 )
-                                TextButton(onClick = { uriHandler.openUri("https://www.bacn.gov.py/leyes-paraguayas") }) {
+                                TextButton(onClick = { onOpenUrl("https://www.bacn.gov.py/leyes-paraguayas") }) {
                                     Text("BACN ↗", color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
@@ -909,21 +962,36 @@ private fun CalculatorsPane(
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.padding(11.dp)) {
-                                            Text(calc.titulo, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                text = "${ExportHelper.formatGs(calc.resultadoMin)} – ${ExportHelper.formatGs(calc.resultadoMax)}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = GoldDeep,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "${calc.detalle} · ${calc.fundamentoLegal}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 11.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(calc.titulo, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(
+                                                    text = "${ExportHelper.formatGs(calc.resultadoMin)} – ${ExportHelper.formatGs(calc.resultadoMax)}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = GoldDeep,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "${calc.detalle} · ${calc.fundamentoLegal}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            IconButton(onClick = { onDeleteCalculation(calc.id) }) {
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = "Eliminar cálculo guardado",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

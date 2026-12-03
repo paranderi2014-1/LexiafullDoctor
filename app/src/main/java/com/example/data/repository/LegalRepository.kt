@@ -400,6 +400,22 @@ class LegalRepository(
         }
     }
 
+    suspend fun deleteCalculation(userId: String, calcId: String): Result<Unit> {
+        val path = "users/$userId/calculos/$calcId"
+        return try {
+            val uid = requireUserId(userId)
+            require(calcId.isNotBlank()) { "ID de cálculo inválido." }
+            db.collection("users").document(uid).collection("calculos").document(calcId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun addAlert(
         userId: String,
         titulo: String,
@@ -454,6 +470,22 @@ class LegalRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAlert(userId: String, alertId: String): Result<Unit> {
+        val path = "users/$userId/alertas/$alertId"
+        return try {
+            val uid = requireUserId(userId)
+            require(alertId.isNotBlank()) { "ID de alerta inválido." }
+            db.collection("users").document(uid).collection("alertas").document(alertId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

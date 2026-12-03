@@ -112,6 +112,7 @@ fun DashboardScreen(
     onNavigateToModules: () -> Unit,
     onNavigateToVigilancia: () -> Unit,
     onNavigateToSources: () -> Unit,
+    onOpenLegalFramework: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -223,7 +224,10 @@ fun DashboardScreen(
 
                     else -> DashboardIdentityPane(
                         onNavigateToSources = onNavigateToSources,
-                        onNavigateToLexia = onNavigateToLexia
+                        onNavigateToLexia = onNavigateToLexia,
+                        onNavigateToVigilancia = onNavigateToVigilancia,
+                        onNavigateToModules = onNavigateToModules,
+                        onOpenLegalFramework = onOpenLegalFramework
                     )
                 }
             }
@@ -890,7 +894,10 @@ private fun DashboardAnalyticsPane(
 @Composable
 private fun DashboardIdentityPane(
     onNavigateToSources: () -> Unit,
-    onNavigateToLexia: () -> Unit
+    onNavigateToLexia: () -> Unit,
+    onNavigateToVigilancia: () -> Unit,
+    onNavigateToModules: () -> Unit,
+    onOpenLegalFramework: () -> Unit
 ) {
     var galleryPage by rememberSaveable { mutableIntStateOf(0) }
 
@@ -950,13 +957,15 @@ private fun DashboardIdentityPane(
                             drawableRes = R.drawable.photo_espacios_ejecutivos,
                             title = "Espacios ejecutivos",
                             subtitle = "Una atmósfera de trabajo profesional y organizada.",
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = onNavigateToVigilancia
                         )
                         InstitutionalPhotoCard(
                             drawableRes = R.drawable.photo_sala_juntas,
                             title = "Estrategia legal",
                             subtitle = "Herramientas para decisiones jurídicas informadas.",
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = onNavigateToLexia
                         )
                         InstitutionalPhotoCard(
                             drawableRes = R.drawable.photo_distrito_corporativo,
@@ -975,7 +984,8 @@ private fun DashboardIdentityPane(
                             drawableRes = R.drawable.photo_espacios_ejecutivos,
                             title = "Espacios ejecutivos",
                             subtitle = "Una atmósfera de trabajo profesional y organizada.",
-                            modifier = Modifier.fillMaxWidth().weight(1f)
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onClick = onNavigateToVigilancia
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -985,7 +995,8 @@ private fun DashboardIdentityPane(
                                 drawableRes = R.drawable.photo_sala_juntas,
                                 title = "Estrategia legal",
                                 subtitle = "Decisiones informadas.",
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                onClick = onNavigateToLexia
                             )
                             InstitutionalPhotoCard(
                                 drawableRes = R.drawable.photo_distrito_corporativo,
@@ -1005,11 +1016,11 @@ private fun DashboardIdentityPane(
                 ) {
                     InstitutionalPhotoCard(
                         drawableRes = R.drawable.photo_recepcion_sede,
-                        eyebrow = "Sede institucional",
-                        title = "Recepción y cara visible de LexIAParaguay",
-                        subtitle = "Av. Aviadores del Chaco 2050, Asunción · www.lexiapy.com",
+                        eyebrow = "Titularidad y Dirección",
+                        title = "Abg. Cristhian Paranderi · LexIAParaguay",
+                        subtitle = "Barrio Zeballos Cué, Asunción · RUC 4556546-5 · Tocar para Marco Legal",
                         modifier = Modifier.fillMaxWidth().weight(1.1f),
-                        onClick = onNavigateToLexia
+                        onClick = onOpenLegalFramework
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -1018,8 +1029,9 @@ private fun DashboardIdentityPane(
                         InstitutionalPhotoCard(
                             drawableRes = R.drawable.photo_biblioteca_juridica,
                             title = "Biblioteca jurídica",
-                            subtitle = "Archivo, doctrina y silencio de estudio.",
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            subtitle = "Archivo, doctrina y 12 módulos LEX IA.",
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = onNavigateToModules
                         )
                         InstitutionalPhotoCard(
                             drawableRes = R.drawable.photo_estatua_justicia,
@@ -1038,7 +1050,10 @@ private fun DashboardIdentityPane(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenLegalFramework)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1046,7 +1061,7 @@ private fun DashboardIdentityPane(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "© 2026 LexIAParaguay · Estudio Jurídico Corporativo",
+                    text = "© 2026 LexIAParaguay · Abg. Cristhian Paranderi",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1054,7 +1069,7 @@ private fun DashboardIdentityPane(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "www.lexiapy.com",
+                    text = "Marco Legal y Privacidad ↗",
                     style = MaterialTheme.typography.labelSmall,
                     color = GoldDeep,
                     fontWeight = FontWeight.Bold

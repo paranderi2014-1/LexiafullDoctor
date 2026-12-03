@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.model.ChatMessageRecord
+import com.example.data.model.LegalFrameworkContent
 import com.example.data.model.LexiaAiMode
+import com.example.ui.components.openExternalSafely
 import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldPrimary
@@ -104,18 +105,27 @@ fun LexiaChatScreen(
     onSendPrompt: (String) -> Unit,
     onClearHistory: () -> Unit,
     onStartLiveVoice: () -> Unit,
-    onStopLiveVoice: () -> Unit
+    onStopLiveVoice: () -> Unit,
+    onOpenLegalFramework: () -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     var inputText by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val openUrlSafely: (String) -> Unit = { url ->
+        if (!openExternalSafely(context, url)) {
+            onShowMessage("No se encontró un navegador para abrir $url")
+        }
+    }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             onStartLiveVoice()
+        } else {
+            onShowMessage("Se requiere permiso de micrófono para conversar por voz con Lexia.")
         }
     }
 
@@ -313,7 +323,7 @@ fun LexiaChatScreen(
             ) {
                 if (messages.isEmpty() && streamState is LexiaStreamState.Idle) {
                     item {
-                        LexiaWelcomeCard(onOpenUrl = { url -> uriHandler.openUri(url) })
+                        LexiaWelcomeCard(onOpenUrl = openUrlSafely)
                     }
                 }
 
@@ -323,7 +333,7 @@ fun LexiaChatScreen(
                         text = msg.texto,
                         modeLabel = msg.modeEnum().label,
                         sources = msg.fuentes,
-                        onOpenUrl = { url -> uriHandler.openUri(url) }
+                        onOpenUrl = openUrlSafely
                     )
                 }
 
@@ -361,7 +371,7 @@ fun LexiaChatScreen(
                                 text = streamState.text,
                                 modeLabel = selectedMode.label,
                                 sources = streamState.sources,
-                                onOpenUrl = { url -> uriHandler.openUri(url) }
+                                onOpenUrl = openUrlSafely
                             )
                         }
                     }
@@ -384,6 +394,27 @@ fun LexiaChatScreen(
                     is LexiaStreamState.Idle -> Unit
                 }
             }
+        }
+
+        // Aviso Legal de IA obligatorio (Sección V)
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenLegalFramework)
+                .testTag("chat_ai_disclaimer_banner")
+        ) {
+            Text(
+                text = LegalFrameworkContent.CHAT_DISCLAIMER_TEXT,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
         }
 
         // Caja de entrada fija al pie

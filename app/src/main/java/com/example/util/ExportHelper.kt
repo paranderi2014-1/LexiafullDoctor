@@ -143,10 +143,17 @@ object ExportHelper {
             y += 16f
         }
 
-        ensureSpace(30f)
+        ensureSpace(34f)
         y += 12f
         canvas.drawText(
-            "Protocolo LEX IA: Supervisión humana obligatoria. Verificar texto vigente en BACN y CSJ.",
+            "Titular: Abg. Cristhian Paranderi (RUC 4556546-5) · Documento orientativo sujeto a verificación",
+            40f,
+            y,
+            mutedPaint
+        )
+        y += 12f
+        canvas.drawText(
+            "obligatoria por abogado matriculado en fuentes oficiales (BACN/CSJ). · www.lexiapy.com",
             40f,
             y,
             mutedPaint

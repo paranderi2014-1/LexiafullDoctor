@@ -29,8 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
@@ -64,7 +66,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
@@ -76,6 +77,7 @@ import androidx.fragment.app.FragmentActivity
 import com.example.R
 import com.example.data.model.LegalAlert
 import com.example.data.model.LegalCase
+import com.example.data.model.LegalFrameworkContent
 import com.example.data.model.LexParaguayCatalog
 import com.example.data.model.OfficialSource
 import com.example.data.model.PlanTier
@@ -85,6 +87,7 @@ import com.example.data.model.UserRole
 import com.example.security.BiometricHelper
 import com.example.ui.components.CompactPillTabRow
 import com.example.ui.components.GoldPrimaryButton
+import com.example.ui.components.openExternalSafely
 import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldPrimary
@@ -109,12 +112,19 @@ fun AccountAndSourcesScreen(
     onToggleReminder: (Boolean) -> Unit,
     onSaveProfileSettings: (String, UserRole, Boolean, Boolean) -> Unit,
     onSelectPlan: (PlanTier) -> Unit,
+    onClearChatHistory: () -> Unit,
+    onOpenLegalFramework: () -> Unit,
     onSignOut: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     var subTab by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab) }
+
+    val openUrlSafely: (String) -> Unit = { url ->
+        if (!openExternalSafely(context, url)) {
+            onShowMessage("No se encontró una aplicación compatible para abrir el enlace.")
+        }
+    }
 
     val profile = (userProfileState as? UiState.Success)?.data
     val cases = (casesState as? UiState.Success)?.data ?: emptyList()
@@ -150,7 +160,7 @@ fun AccountAndSourcesScreen(
 
         Box(modifier = Modifier.weight(1f)) {
             when (subTab) {
-                0 -> SourcesPane(onOpenUrl = { uriHandler.openUri(it) })
+                0 -> SourcesPane(onOpenUrl = openUrlSafely)
                 1 -> PlansAndProtocolPane(
                     activePlan = profile?.planEnum(),
                     onSelectPlan = onSelectPlan
@@ -185,10 +195,16 @@ fun AccountAndSourcesScreen(
                             .onSuccess { context.startActivity(Intent.createChooser(it, "Exportar CSV")) }
                             .onFailure { onShowMessage(it.localizedMessage ?: "Error CSV") }
                     },
+                    onClearChatHistory = onClearChatHistory,
+                    onOpenLegalFramework = onOpenLegalFramework,
+                    onOpenUrl = openUrlSafely,
                     onSignOut = onSignOut,
                     onShowMessage = onShowMessage
                 )
-                else -> InstitutionalWebShowcasePane(onOpenUrl = { uriHandler.openUri(it) })
+                else -> InstitutionalWebShowcasePane(
+                    onOpenUrl = openUrlSafely,
+                    onOpenLegalFramework = onOpenLegalFramework
+                )
             }
         }
     }
@@ -492,6 +508,9 @@ private fun AccountSecurityPane(
     onRequestNotificationPermission: () -> Unit,
     onExportPdf: () -> Unit,
     onExportCsv: () -> Unit,
+    onClearChatHistory: () -> Unit,
+    onOpenLegalFramework: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     onSignOut: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -716,27 +735,53 @@ private fun AccountSecurityPane(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = onExportPdf,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(11.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("PDF Total")
+                                    OutlinedButton(
+                                        onClick = onOpenLegalFramework,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Icon(Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("Marco Legal", maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onClearChatHistory,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("Borrar Chat", maxLines = 1)
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = onExportCsv,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(11.dp)
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("CSV Total")
+                                    OutlinedButton(
+                                        onClick = onExportPdf,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(11.dp)
+                                    ) {
+                                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("PDF Total")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onExportCsv,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(11.dp)
+                                    ) {
+                                        Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("CSV Total")
+                                    }
                                 }
                             }
                         }
@@ -764,7 +809,10 @@ private fun AccountSecurityPane(
 }
 
 @Composable
-private fun InstitutionalWebShowcasePane(onOpenUrl: (String) -> Unit) {
+private fun InstitutionalWebShowcasePane(
+    onOpenUrl: (String) -> Unit,
+    onOpenLegalFramework: () -> Unit
+) {
     var sectionIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Visión, 1 = Servicios, 2 = Clientes, 3 = Contacto
 
     Column(
@@ -968,27 +1016,62 @@ private fun InstitutionalWebShowcasePane(onOpenUrl: (String) -> Unit) {
                     }
 
                     else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "CONTACTO",
+                                text = "TITULAR Y RESPONSABLE · CONTACTO",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldLight,
                                 letterSpacing = 1.8.sp
                             )
                             Text(
-                                text = "Estamos para asesorarte",
+                                text = LegalFrameworkContent.HOLDER_NAME,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = Color(0xFFF6EFDD)
                             )
-                            ContactInfoRow(Icons.Default.Phone, "Teléfono", "+595 21 123 4567 · línea de demostración")
-                            ContactInfoRow(Icons.Default.Email, "Correo electrónico", "info@lexiapy.com")
-                            ContactInfoRow(Icons.Default.LocationOn, "Oficina", "Av. Aviadores del Chaco 2050, Asunción, Paraguay")
+                            Text(
+                                text = "C.I. ${LegalFrameworkContent.HOLDER_CI} · RUC ${LegalFrameworkContent.HOLDER_RUC}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldLight
+                            )
+                            ContactInfoRow(
+                                icon = Icons.Default.Phone,
+                                label = "Teléfono / WhatsApp",
+                                value = LegalFrameworkContent.HOLDER_PHONE_DISPLAY,
+                                onClick = { onOpenUrl(LegalFrameworkContent.HOLDER_WHATSAPP_URL) }
+                            )
+                            ContactInfoRow(
+                                icon = Icons.Default.Email,
+                                label = "Correo electrónico / Derechos ARCO",
+                                value = LegalFrameworkContent.HOLDER_EMAIL,
+                                onClick = {
+                                    onOpenUrl("mailto:${LegalFrameworkContent.HOLDER_EMAIL}?subject=Consulta%20LexIAParaguay")
+                                }
+                            )
+                            ContactInfoRow(
+                                icon = Icons.Default.LocationOn,
+                                label = "Domicilio",
+                                value = LegalFrameworkContent.HOLDER_ADDRESS
+                            )
                         }
 
-                        GoldPrimaryButton(
-                            text = "Abrir www.lexiapy.com ↗",
-                            onClick = { onOpenUrl("https://www.lexiapy.com") }
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GoldPrimaryButton(
+                                text = "Ver Marco Legal",
+                                icon = Icons.Default.Gavel,
+                                onClick = onOpenLegalFramework,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = { onOpenUrl(LegalFrameworkContent.DOMAIN_URL) },
+                                shape = RoundedCornerShape(11.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("www.lexiapy.com ↗", color = GoldLight, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -1000,9 +1083,14 @@ private fun InstitutionalWebShowcasePane(onOpenUrl: (String) -> Unit) {
 private fun ContactInfoRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    value: String
+    value: String,
+    onClick: (() -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Box(
             modifier = Modifier
                 .size(34.dp)

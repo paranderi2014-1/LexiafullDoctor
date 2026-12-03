@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.ClearCredentialStateRequest
@@ -58,15 +64,15 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.data.model.LegalFrameworkContent
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.components.LexIaScalesMark
 import com.example.ui.theme.GoldDeep
-import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.LineNavyGold
 import com.example.ui.theme.Navy800
 import com.example.ui.theme.Navy900
 import com.example.ui.theme.Navy950
-import com.example.ui.theme.WarmPaper
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -188,33 +194,40 @@ fun signOut(
 
 @Composable
 fun AuthScreen(
+    legalConsentSaved: Boolean = false,
+    onSaveLegalConsent: (Boolean) -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isCheckingAuto by remember { mutableStateOf(true) }
+    var isCheckingAuto by remember { mutableStateOf(legalConsentSaved) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var consentChecked by remember(legalConsentSaved) { mutableStateOf(legalConsentSaved) }
+    var showLegalDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingAuto = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingAuto = false
-            },
-            scope = scope
-        )
+    LaunchedEffect(legalConsentSaved) {
+        if (legalConsentSaved) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isCheckingAuto = false
+                    onAuthSuccess()
+                },
+                onUnauthenticated = {
+                    isCheckingAuto = false
+                },
+                scope = scope
+            )
+        } else {
+            isCheckingAuto = false
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Fotografía corporativa de fondo de la maqueta con degradado azul marino profundo
         Image(
             painter = painterResource(id = R.drawable.photo_hero_sede),
             contentDescription = "Sede corporativa de LexIAParaguay",
@@ -239,7 +252,7 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(20.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
@@ -254,12 +267,12 @@ fun AuthScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 22.dp),
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    LexIaScalesMark(size = 54.dp)
+                    LexIaScalesMark(size = 48.dp)
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -267,35 +280,35 @@ fun AuthScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Text(
-                            text = "ESTUDIO JURÍDICO CORPORATIVO · WWW.LEXIAPY.COM",
+                            text = "ABG. CRISTHIAN PARANDERI · WWW.LEXIAPY.COM",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldDeep,
-                            letterSpacing = 1.4.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = "LexIAParaguay",
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = "Excelencia legal, compromiso empresarial. Tecnología justa para el derecho paraguayo con fuentes BACN, CSJ y Poder Judicial.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         AuthFeatureRow(
                             icon = Icons.Default.AccountBalance,
@@ -305,16 +318,87 @@ fun AuthScreen(
                         AuthFeatureRow(
                             icon = Icons.Default.Sync,
                             title = "Sincronización y acceso sin conexión",
-                            subtitle = "Expedientes y cálculos protegidos en la nube"
+                            subtitle = "Expedientes y cálculos protegidos en Cloud Firestore"
                         )
                         AuthFeatureRow(
                             icon = Icons.Default.Lock,
-                            title = "Privacidad Ley N° 7593/2025",
-                            subtitle = "Bloqueo biométrico y aislamiento estricto por usuario"
+                            title = "Privacidad Ley 7593/2025 y 6534/2020",
+                            subtitle = "Bloqueo biométrico y aislamiento estricto por UID"
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Casilla de verificación obligatoria del Marco Legal Integral (Sección V)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (errorMessage != null && !consentChecked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val next = !consentChecked
+                                        consentChecked = next
+                                        if (next) errorMessage = null
+                                        onSaveLegalConsent(next)
+                                    }
+                            ) {
+                                Checkbox(
+                                    checked = consentChecked,
+                                    onCheckedChange = { checked ->
+                                        consentChecked = checked
+                                        if (checked) errorMessage = null
+                                        onSaveLegalConsent(checked)
+                                    },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = GoldPrimary,
+                                        checkmarkColor = Color(0xFF1A1408)
+                                    ),
+                                    modifier = Modifier.testTag("legal_consent_checkbox")
+                                )
+                                Text(
+                                    text = LegalFrameworkContent.CHECKBOX_CONSENT_TEXT,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, top = 2.dp)
+                                    .clickable { showLegalDialog = true },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Gavel,
+                                    contentDescription = null,
+                                    tint = GoldDeep,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Leer Marco Legal Integral completo (03/12/2026)",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        textDecoration = TextDecoration.Underline
+                                    ),
+                                    color = GoldDeep,
+                                    modifier = Modifier.testTag("open_legal_framework_link")
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     if (errorMessage != null) {
                         Surface(
@@ -322,7 +406,7 @@ fun AuthScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 10.dp)
+                                .padding(bottom = 8.dp)
                         ) {
                             Text(
                                 text = errorMessage ?: "",
@@ -335,6 +419,11 @@ fun AuthScreen(
 
                     Button(
                         onClick = {
+                            if (!consentChecked) {
+                                errorMessage = "Debes leer y aceptar la Política de Privacidad, el Aviso Legal de IA y los Términos de Uso para iniciar sesión."
+                                return@Button
+                            }
+                            onSaveLegalConsent(true)
                             errorMessage = null
                             isSigningIn = true
                             onGoogleSignInClicked(
@@ -357,11 +446,11 @@ fun AuthScreen(
                         enabled = !isCheckingAuto && !isSigningIn,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(48.dp)
                             .testTag("google_sign_in_button"),
                         shape = RoundedCornerShape(11.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GoldPrimary,
+                            containerColor = if (consentChecked) GoldPrimary else GoldPrimary.copy(alpha = 0.55f),
                             contentColor = Color(0xFF1A1408)
                         )
                     ) {
@@ -388,10 +477,10 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "Acceso seguro mediante Credential Manager y Firebase Auth",
+                        text = "Credential Manager + Firebase Auth · RUC 4556546-5",
                         style = MaterialTheme.typography.labelSmall,
                         color = GoldDeep,
                         textAlign = TextAlign.Center
@@ -399,6 +488,20 @@ fun AuthScreen(
                 }
             }
         }
+    }
+
+    if (showLegalDialog) {
+        LegalFrameworkDialog(
+            showAcceptButton = true,
+            onAccept = {
+                consentChecked = true
+                errorMessage = null
+                onSaveLegalConsent(true)
+                showLegalDialog = false
+            },
+            onDismiss = { showLegalDialog = false },
+            onNotify = { msg -> errorMessage = msg }
+        )
     }
 }
 
@@ -410,17 +513,17 @@ private fun AuthFeatureRow(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -428,7 +531,7 @@ private fun AuthFeatureRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))

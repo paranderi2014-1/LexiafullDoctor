@@ -384,6 +384,17 @@ class LexIaViewModel(
         }
     }
 
+    fun deleteCalculation(calcId: String) {
+        viewModelScope.launch {
+            val res = legalRepository.deleteCalculation(currentUserId, calcId)
+            _feedbackMessage.value = if (res.isSuccess) {
+                "Cálculo eliminado."
+            } else {
+                res.exceptionOrNull()?.localizedMessage ?: "No se pudo eliminar el cálculo."
+            }
+        }
+    }
+
     fun addCase(
         caratula: String,
         numeroExpediente: String,
@@ -476,6 +487,17 @@ class LexIaViewModel(
     fun toggleAlertRead(alertId: String, leida: Boolean) {
         viewModelScope.launch {
             legalRepository.markAlertRead(currentUserId, alertId, leida)
+        }
+    }
+
+    fun deleteAlert(alertId: String) {
+        viewModelScope.launch {
+            val res = legalRepository.deleteAlert(currentUserId, alertId)
+            _feedbackMessage.value = if (res.isSuccess) {
+                "Alerta eliminada."
+            } else {
+                res.exceptionOrNull()?.localizedMessage ?: "No se pudo eliminar la alerta."
+            }
         }
     }
 

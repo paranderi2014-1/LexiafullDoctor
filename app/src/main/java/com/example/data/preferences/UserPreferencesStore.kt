@@ -24,6 +24,8 @@ class UserPreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         val DAILY_REMINDER = booleanPreferencesKey("daily_reminder")
+        val LEGAL_CONSENT_ACCEPTED = booleanPreferencesKey("legal_consent_accepted")
+        val LEGAL_CONSENT_VERSION = stringPreferencesKey("legal_consent_version")
     }
 
     val themePreference: Flow<ThemePreference> = context.dataStore.data.map { prefs ->
@@ -39,6 +41,14 @@ class UserPreferencesStore(private val context: Context) {
         prefs[Keys.DAILY_REMINDER] ?: true
     }
 
+    val legalConsentAccepted: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LEGAL_CONSENT_ACCEPTED] ?: false
+    }
+
+    val legalConsentVersion: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LEGAL_CONSENT_VERSION]
+    }
+
     suspend fun setThemePreference(pref: ThemePreference) {
         context.dataStore.edit { it[Keys.THEME_MODE] = pref.name }
     }
@@ -49,5 +59,12 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setDailyReminder(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DAILY_REMINDER] = enabled }
+    }
+
+    suspend fun setLegalConsent(accepted: Boolean, version: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LEGAL_CONSENT_ACCEPTED] = accepted
+            prefs[Keys.LEGAL_CONSENT_VERSION] = version
+        }
     }
 }

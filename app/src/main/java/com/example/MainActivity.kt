@@ -35,12 +35,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.LegalFrameworkContent
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferencesStore
 import com.example.security.BiometricHelper
 import com.example.security.configureAppCheck
 import com.example.ui.LexIaMainShell
 import com.example.ui.auth.AuthScreen
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.theme.LexIaTheme
 import com.example.util.NotificationHelper
 import com.google.firebase.Firebase
@@ -90,6 +92,11 @@ private fun AppContent(
     prefsStore: UserPreferencesStore,
     onToggleTheme: (ThemePreference) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val legalConsentAccepted by prefsStore.legalConsentAccepted.collectAsStateWithLifecycle(initialValue = false)
+    val legalConsentVersion by prefsStore.legalConsentVersion.collectAsStateWithLifecycle(initialValue = null)
+    val hasLatestLegalConsent = legalConsentAccepted && legalConsentVersion == LegalFrameworkContent.VERSION_CODE
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -101,16 +108,46 @@ private fun AppContent(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(
+            legalConsentSaved = hasLatestLegalConsent,
+            onSaveLegalConsent = { accepted ->
+                scope.launch {
+                    prefsStore.setLegalConsent(
+                        accepted = accepted,
+                        version = LegalFrameworkContent.VERSION_CODE
+                    )
+                }
+            },
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+        )
     } else {
         key(user.uid) {
             BiometricGate(prefsStore = prefsStore) {
-                LexIaMainShell(
-                    currentUserId = user.uid,
-                    isDarkMode = isDarkMode,
-                    prefsStore = prefsStore,
-                    onToggleTheme = onToggleTheme
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LexIaMainShell(
+                        currentUserId = user.uid,
+                        isDarkMode = isDarkMode,
+                        prefsStore = prefsStore,
+                        onToggleTheme = onToggleTheme
+                    )
+
+                    // Si un usuario con sesión previa ingresa tras actualizar el Marco Legal, solicita confirmación
+                    if (!hasLatestLegalConsent) {
+                        LegalFrameworkDialog(
+                            initialTabIndex = 1,
+                            showAcceptButton = true,
+                            onAccept = {
+                                scope.launch {
+                                    prefsStore.setLegalConsent(
+                                        accepted = true,
+                                        version = LegalFrameworkContent.VERSION_CODE
+                                    )
+                                }
+                            },
+                            onDismiss = {}
+                        )
+                    }
+                }
             }
         }
     }

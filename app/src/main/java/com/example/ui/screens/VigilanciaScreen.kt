@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -59,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +70,7 @@ import com.example.data.model.CaseCategory
 import com.example.data.model.CaseStatus
 import com.example.data.model.LegalAlert
 import com.example.data.model.LegalCase
+import com.example.ui.components.openExternalSafely
 import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldPrimary
 import com.example.ui.viewmodel.UiState
@@ -85,16 +86,24 @@ fun VigilanciaScreen(
     onUpdateCase: (String, CaseStatus, String?, String?, Boolean) -> Unit,
     onDeleteCase: (String) -> Unit,
     onAddAlert: (String, String, String, String, AlertCategory) -> Unit,
-    onToggleAlertRead: (String, Boolean) -> Unit
+    onToggleAlertRead: (String, Boolean) -> Unit,
+    onDeleteAlert: (String) -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
     var subTab by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab) } // 0 = Expedientes, 1 = Alertas
     var search by rememberSaveable { mutableStateOf("") }
     var filterCat by remember { mutableStateOf<CaseCategory?>(null) }
+    var onlyUnreadAlerts by rememberSaveable { mutableStateOf(false) }
     var casesPage by rememberSaveable { mutableIntStateOf(0) }
     var alertsPage by rememberSaveable { mutableIntStateOf(0) }
+
+    val openUrlSafely: (String) -> Unit = { url ->
+        if (!openExternalSafely(context, url)) {
+            onShowMessage("No se encontró un navegador para abrir $url")
+        }
+    }
 
     var showAddCaseDialog by remember { mutableStateOf(false) }
     var editingCase by remember { mutableStateOf<LegalCase?>(null) }
@@ -271,7 +280,7 @@ fun VigilanciaScreen(
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 OutlinedButton(
-                                    onClick = { uriHandler.openUri("https://apps.csj.gov.py/ingresos-judiciales") },
+                                    onClick = { openUrlSafely("https://apps.csj.gov.py/ingresos-judiciales") },
                                     shape = RoundedCornerShape(11.dp)
                                 ) {
                                     Text("Consultar Ingresos Judiciales CSJ ↗")
@@ -325,54 +334,104 @@ fun VigilanciaScreen(
                     }
                 }
             } else {
+                val filteredAlerts = remember(alerts, onlyUnreadAlerts) {
+                    if (onlyUnreadAlerts) alerts.filter { !it.leida } else alerts
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = !onlyUnreadAlerts,
+                        onClick = {
+                            onlyUnreadAlerts = false
+                            alertsPage = 0
+                        },
+                        label = { Text("Todas (${alerts.size})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GoldPrimary,
+                            selectedLabelColor = Color(0xFF1A1408)
+                        )
+                    )
+                    FilterChip(
+                        selected = onlyUnreadAlerts,
+                        onClick = {
+                            onlyUnreadAlerts = true
+                            alertsPage = 0
+                        },
+                        label = { Text("Pendientes (${alerts.count { !it.leida }})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GoldPrimary,
+                            selectedLabelColor = Color(0xFF1A1408)
+                        )
+                    )
+                }
+
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
                     val isWide = maxWidth >= 680.dp
                     val perPage = if (isWide) 6 else 3
-                    val totalPages = ((alerts.size + perPage - 1) / perPage).coerceAtLeast(1)
+                    val totalPages = ((filteredAlerts.size + perPage - 1) / perPage).coerceAtLeast(1)
                     val safePage = alertsPage.coerceIn(0, totalPages - 1)
-                    val visibleAlerts = alerts.drop(safePage * perPage).take(perPage)
+                    val visibleAlerts = filteredAlerts.drop(safePage * perPage).take(perPage)
 
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val columns = if (isWide) 2 else 1
-                        val rows = visibleAlerts.chunked(columns)
+                    if (filteredAlerts.isEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (onlyUnreadAlerts) "No tienes alertas pendientes por leer." else "Sin alertas ni recordatorios registrados. Toca + para crear uno.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(18.dp)
+                            )
+                        }
+                    } else {
                         Column(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowItems.forEach { alert ->
-                                        AlertCompactCard(
-                                            alert = alert,
-                                            onToggleRead = { onToggleAlertRead(alert.id, !alert.leida) },
-                                            onOpenSource = { uriHandler.openUri(alert.fuenteUrl) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                        )
-                                    }
-                                    repeat(columns - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                            val columns = if (isWide) 2 else 1
+                            val rows = visibleAlerts.chunked(columns)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowItems.forEach { alert ->
+                                            AlertCompactCard(
+                                                alert = alert,
+                                                onToggleRead = { onToggleAlertRead(alert.id, !alert.leida) },
+                                                onDelete = { onDeleteAlert(alert.id) },
+                                                onOpenSource = { openUrlSafely(alert.fuenteUrl) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                            )
+                                        }
+                                        repeat(columns - rowItems.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        if (totalPages > 1) {
-                            PagerFooter(
-                                currentPage = safePage,
-                                totalPages = totalPages,
-                                onPrev = { alertsPage = (safePage - 1).coerceAtLeast(0) },
-                                onNext = { alertsPage = (safePage + 1).coerceAtMost(totalPages - 1) }
-                            )
+                            if (totalPages > 1) {
+                                PagerFooter(
+                                    currentPage = safePage,
+                                    totalPages = totalPages,
+                                    onPrev = { alertsPage = (safePage - 1).coerceAtLeast(0) },
+                                    onNext = { alertsPage = (safePage + 1).coerceAtMost(totalPages - 1) }
+                                )
+                            }
                         }
                     }
                 }
@@ -394,7 +453,10 @@ fun VigilanciaScreen(
             onDismissRequest = { showAddCaseDialog = false },
             title = { Text("Nuevo Expediente CSJ") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = caratula,
                         onValueChange = { caratula = it },
@@ -491,7 +553,10 @@ fun VigilanciaScreen(
             onDismissRequest = { editingCase = null },
             title = { Text("Actualizar ${item.numeroExpediente}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (isLockedArchived) {
                         Text(
                             text = "Este expediente está en estado Archivado (cierre definitivo).",
@@ -569,7 +634,10 @@ fun VigilanciaScreen(
             onDismissRequest = { showAddAlertDialog = false },
             title = { Text("Nuevo Recordatorio / Alerta") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = titulo,
                         onValueChange = { titulo = it },
@@ -727,6 +795,7 @@ private fun CaseCompactCard(
 private fun AlertCompactCard(
     alert: LegalAlert,
     onToggleRead: () -> Unit,
+    onDelete: () -> Unit,
     onOpenSource: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -753,15 +822,29 @@ private fun AlertCompactCard(
                     color = GoldDeep,
                     fontWeight = FontWeight.Bold
                 )
-                IconButton(
-                    onClick = onToggleRead,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (alert.leida) Icons.Default.CheckCircle else Icons.Default.NotificationsActive,
-                        contentDescription = "Marcar como leída",
-                        tint = if (alert.leida) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onToggleRead,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (alert.leida) Icons.Default.CheckCircle else Icons.Default.NotificationsActive,
+                            contentDescription = "Marcar como leída",
+                            tint = if (alert.leida) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Eliminar alerta",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 

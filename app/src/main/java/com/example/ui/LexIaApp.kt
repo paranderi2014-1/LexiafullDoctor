@@ -83,7 +83,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,8 +100,10 @@ import com.example.data.preferences.UserPreferencesStore
 import com.example.data.repository.LegalRepository
 import com.example.data.repository.LexiaAiRepository
 import com.example.ui.auth.signOut
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.components.LexIaScalesMark
 import com.example.ui.components.SidebarNavRow
+import com.example.ui.components.openExternalSafely
 import com.example.ui.screens.AccountAndSourcesScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LexiaChatScreen
@@ -141,7 +142,8 @@ private enum class SidebarEntryId {
     ANALITICA,
     NOTAS,
     ADMINISTRACION,
-    BOVEDA
+    BOVEDA,
+    MARCO_LEGAL
 }
 
 @Composable
@@ -152,7 +154,6 @@ fun LexIaMainShell(
     onToggleTheme: (ThemePreference) -> Unit
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -187,13 +188,21 @@ fun LexIaMainShell(
     var activeTab by rememberSaveable { mutableStateOf(MainTab.PANEL) }
     var panelSubView by rememberSaveable { mutableIntStateOf(0) }
     var modulesSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var calcSubMode by rememberSaveable { mutableIntStateOf(0) }
     var vigilanciaSubTab by rememberSaveable { mutableIntStateOf(0) }
     var accountSubTab by rememberSaveable { mutableIntStateOf(0) }
     var activeSidebarId by rememberSaveable { mutableStateOf(SidebarEntryId.PRINCIPAL) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var showLegalFrameworkDialog by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val openUrlSafely: (String) -> Unit = { url ->
+        if (!openExternalSafely(context, url)) {
+            scope.launch { snackbarHostState.showSnackbar("No se encontró un navegador para abrir $url") }
+        }
+    }
 
     LaunchedEffect(feedbackMessage) {
         feedbackMessage?.let { msg ->
@@ -214,6 +223,10 @@ fun LexIaMainShell(
     }
 
     fun selectSidebar(entry: SidebarEntryId) {
+        if (entry == SidebarEntryId.MARCO_LEGAL) {
+            showLegalFrameworkDialog = true
+            return
+        }
         activeSidebarId = entry
         when (entry) {
             SidebarEntryId.PRINCIPAL -> {
@@ -238,6 +251,7 @@ fun LexIaMainShell(
                 activeTab = MainTab.VIGILANCIA
             }
             SidebarEntryId.REDACTOR -> {
+                calcSubMode = 0
                 modulesSubTab = 1
                 activeTab = MainTab.MODULOS
             }
@@ -257,6 +271,7 @@ fun LexIaMainShell(
                 accountSubTab = 2
                 activeTab = MainTab.CUENTA
             }
+            SidebarEntryId.MARCO_LEGAL -> Unit
         }
     }
 
@@ -298,7 +313,7 @@ fun LexIaMainShell(
                     CorporateSidebar(
                         activeEntry = activeSidebarId,
                         onSelectEntry = { selectSidebar(it) },
-                        onOpenWebsite = { uriHandler.openUri("https://www.lexiapy.com") },
+                        onOpenWebsite = { openUrlSafely("https://www.lexiapy.com") },
                         modifier = Modifier
                             .width(248.dp)
                             .fillMaxHeight()
@@ -346,6 +361,7 @@ fun LexIaMainShell(
                                     }
                                     MainTab.LEXIA -> activeTab = MainTab.LEXIA
                                     MainTab.MODULOS -> {
+                                        calcSubMode = 0
                                         modulesSubTab = sub
                                         activeTab = MainTab.MODULOS
                                     }
@@ -359,7 +375,8 @@ fun LexIaMainShell(
                                     }
                                 }
                             },
-                            onOpenUrl = { uriHandler.openUri(it) }
+                            onOpenLegalFramework = { showLegalFrameworkDialog = true },
+                            onOpenUrl = openUrlSafely
                         )
 
                         Box(modifier = Modifier.weight(1f)) {
@@ -367,6 +384,7 @@ fun LexIaMainShell(
                                 activeTab = activeTab,
                                 panelSubView = panelSubView,
                                 modulesSubTab = modulesSubTab,
+                                calcSubMode = calcSubMode,
                                 vigilanciaSubTab = vigilanciaSubTab,
                                 accountSubTab = accountSubTab,
                                 viewModel = viewModel,
@@ -384,6 +402,7 @@ fun LexIaMainShell(
                                 localReminder = localReminder,
                                 onNavigateTab = { tab -> activeTab = tab },
                                 onOpenCalculators = {
+                                    calcSubMode = 0
                                     modulesSubTab = 1
                                     activeTab = MainTab.MODULOS
                                     activeSidebarId = SidebarEntryId.REDACTOR
@@ -398,6 +417,7 @@ fun LexIaMainShell(
                                     activeTab = MainTab.CUENTA
                                     activeSidebarId = SidebarEntryId.PORTALES
                                 },
+                                onOpenLegalFramework = { showLegalFrameworkDialog = true },
                                 onToggleBiometric = { scope.launch { prefsStore.setBiometricLock(it) } },
                                 onToggleReminder = { scope.launch { prefsStore.setDailyReminder(it) } },
                                 onSignOut = { signOut(credentialManager, scope) },
@@ -424,7 +444,7 @@ fun LexIaMainShell(
                             },
                             onOpenWebsite = {
                                 scope.launch { drawerState.close() }
-                                uriHandler.openUri("https://www.lexiapy.com")
+                                openUrlSafely("https://www.lexiapy.com")
                             },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -475,6 +495,7 @@ fun LexIaMainShell(
                                         }
                                         MainTab.LEXIA -> activeTab = MainTab.LEXIA
                                         MainTab.MODULOS -> {
+                                            calcSubMode = 0
                                             modulesSubTab = sub
                                             activeTab = MainTab.MODULOS
                                         }
@@ -488,7 +509,8 @@ fun LexIaMainShell(
                                         }
                                     }
                                 },
-                                onOpenUrl = { uriHandler.openUri(it) }
+                                onOpenLegalFramework = { showLegalFrameworkDialog = true },
+                                onOpenUrl = openUrlSafely
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         }
@@ -536,6 +558,7 @@ fun LexIaMainShell(
                             activeTab = activeTab,
                             panelSubView = panelSubView,
                             modulesSubTab = modulesSubTab,
+                            calcSubMode = calcSubMode,
                             vigilanciaSubTab = vigilanciaSubTab,
                             accountSubTab = accountSubTab,
                             viewModel = viewModel,
@@ -553,6 +576,7 @@ fun LexIaMainShell(
                             localReminder = localReminder,
                             onNavigateTab = { tab -> activeTab = tab },
                             onOpenCalculators = {
+                                calcSubMode = 0
                                 modulesSubTab = 1
                                 activeTab = MainTab.MODULOS
                             },
@@ -564,6 +588,7 @@ fun LexIaMainShell(
                                 accountSubTab = 0
                                 activeTab = MainTab.CUENTA
                             },
+                            onOpenLegalFramework = { showLegalFrameworkDialog = true },
                             onToggleBiometric = { scope.launch { prefsStore.setBiometricLock(it) } },
                             onToggleReminder = { scope.launch { prefsStore.setDailyReminder(it) } },
                             onSignOut = { signOut(credentialManager, scope) },
@@ -590,7 +615,24 @@ fun LexIaMainShell(
                 TextButton(onClick = { showHelpDialog = false }) {
                     Text("Entendido")
                 }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showHelpDialog = false
+                        showLegalFrameworkDialog = true
+                    }
+                ) {
+                    Text("Ver Marco Legal")
+                }
             }
+        )
+    }
+
+    if (showLegalFrameworkDialog) {
+        LegalFrameworkDialog(
+            onDismiss = { showLegalFrameworkDialog = false },
+            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
         )
     }
 }
@@ -670,6 +712,7 @@ private fun CorporateSidebar(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
             SidebarNavRow("Bóveda de seguridad", Icons.Default.VerifiedUser, activeEntry == SidebarEntryId.BOVEDA, { onSelectEntry(SidebarEntryId.BOVEDA) })
+            SidebarNavRow("Marco Legal y Privacidad", Icons.Default.Gavel, activeEntry == SidebarEntryId.MARCO_LEGAL, { onSelectEntry(SidebarEntryId.MARCO_LEGAL) })
         }
 
         // Tarjeta promocional inferior de la maqueta (side-promo)
@@ -722,6 +765,7 @@ private fun CorporateTopBar(
     onToggleTheme: () -> Unit,
     onOpenProfile: () -> Unit,
     onNavigateQuick: (MainTab, Int) -> Unit,
+    onOpenLegalFramework: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -965,6 +1009,13 @@ private fun CorporateTopBar(
                         onOpenProfile()
                     }
                 )
+                DropdownMenuItem(
+                    text = { Text("Política, Privacidad y Términos") },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenLegalFramework()
+                    }
+                )
                 HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text("BACN Leyes Paraguayas ↗") },
@@ -990,6 +1041,7 @@ private fun MainTabContent(
     activeTab: MainTab,
     panelSubView: Int,
     modulesSubTab: Int,
+    calcSubMode: Int,
     vigilanciaSubTab: Int,
     accountSubTab: Int,
     viewModel: LexIaViewModel,
@@ -1009,6 +1061,7 @@ private fun MainTabContent(
     onOpenCalculators: () -> Unit,
     onOpenModules: () -> Unit,
     onOpenSources: () -> Unit,
+    onOpenLegalFramework: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleReminder: (Boolean) -> Unit,
     onSignOut: () -> Unit,
@@ -1032,6 +1085,7 @@ private fun MainTabContent(
                 onNavigateToModules = onOpenModules,
                 onNavigateToVigilancia = { onNavigateTab(MainTab.VIGILANCIA) },
                 onNavigateToSources = onOpenSources,
+                onOpenLegalFramework = onOpenLegalFramework,
                 onShowMessage = onShowMessage
             )
 
@@ -1045,17 +1099,21 @@ private fun MainTabContent(
                 onSendPrompt = viewModel::sendLexiaPrompt,
                 onClearHistory = viewModel::clearChatHistory,
                 onStartLiveVoice = viewModel::startLiveVoice,
-                onStopLiveVoice = viewModel::stopLiveVoice
+                onStopLiveVoice = viewModel::stopLiveVoice,
+                onOpenLegalFramework = onOpenLegalFramework,
+                onShowMessage = onShowMessage
             )
 
             MainTab.MODULOS -> ModulesAndCalcScreen(
                 initialSubTab = modulesSubTab,
+                initialCalcMode = calcSubMode,
                 calculationsState = calculationsState,
                 casesState = casesState,
                 alertsState = alertsState,
                 onCalculateHonorarios = viewModel::calculateHonorarios,
                 onCalculateLaboral = viewModel::calculateLaboral,
                 onSaveCalculation = viewModel::saveCalculationToCloud,
+                onDeleteCalculation = viewModel::deleteCalculation,
                 onSendToLexia = { prompt ->
                     onNavigateTab(MainTab.LEXIA)
                     viewModel.sendLexiaPrompt(prompt)
@@ -1072,7 +1130,9 @@ private fun MainTabContent(
                 onUpdateCase = viewModel::updateCaseProgress,
                 onDeleteCase = viewModel::deleteCase,
                 onAddAlert = viewModel::addAlert,
-                onToggleAlertRead = viewModel::toggleAlertRead
+                onToggleAlertRead = viewModel::toggleAlertRead,
+                onDeleteAlert = viewModel::deleteAlert,
+                onShowMessage = onShowMessage
             )
 
             MainTab.CUENTA -> AccountAndSourcesScreen(
@@ -1087,6 +1147,8 @@ private fun MainTabContent(
                 onToggleReminder = onToggleReminder,
                 onSaveProfileSettings = viewModel::updateUserSettings,
                 onSelectPlan = viewModel::selectPlan,
+                onClearChatHistory = viewModel::clearChatHistory,
+                onOpenLegalFramework = onOpenLegalFramework,
                 onSignOut = onSignOut,
                 onShowMessage = onShowMessage
             )
